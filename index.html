@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Telegram Mini App – Feature Demo (Vue 2)</title>
+  <style>
+    :root{
+      --bg:#0f172a; --fg:#e2e8f0; --muted:#94a3b8; --card:#111827; --accent:#22c55e; --accent-2:#3b82f6;
+      --bad:#ef4444; --ok:#10b981; --warn:#f59e0b;
+    }
+    html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif}
+    a{color:var(--accent-2)}
+    .wrap{max-width:1100px;margin:0 auto;padding:16px}
+    .header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px}
+    .badge{border:1px solid #2d3748;color:var(--muted);padding:4px 8px;border-radius:999px;font-size:12px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+    .card{background:var(--card);border:1px solid #1f2937;border-radius:12px;padding:14px}
+    .card h3{margin:0 0 8px 0;font-size:16px}
+    .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+    button{background:#0b1220;color:#e5e7eb;border:1px solid #334155;border-radius:8px;padding:8px 10px;font-weight:600;cursor:pointer}
+    button:hover{background:#0f172a}
+    button.ok{border-color:var(--ok)}
+    button.warn{border-color:var(--warn)}
+    button.bad{border-color:var(--bad)}
+    input,select,textarea{background:#0b1220;border:1px solid #334155;border-radius:8px;color:#e5e7eb;padding:8px;width:100%}
+    .muted{color:var(--muted);font-size:12px}
+    .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word}
+    .log{max-height:180px;overflow:auto;border:1px dashed #334155;padding:8px;border-radius:8px;background:#0b1220}
+    .pill{display:inline-block;background:#0b1220;border:1px solid #334155;border-radius:999px;padding:2px 8px;margin:2px 6px 2px 0;font-size:12px}
+    .small{font-size:12px}
+  </style>
+  <!-- Telegram WebApp SDK (replace with your local copy if needed) -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Vue 2 -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+</head>
+<body>
+<div id="app" class="wrap">
+  <div class="header">
+    <h1 style="margin:0">Telegram Mini App – All-in-One Demo</h1>
+    <span class="badge">Vue 2 (CDN)</span>
+    <span class="badge">SDK v: {{ tgv.version || 'n/a' }}</span>
+    <span class="badge">platform: {{ tgv.platform || 'n/a' }}</span>
+    <span class="badge" :title="'Color scheme from themeParams'">scheme: {{ tgv.colorScheme }}</span>
+    <span class="badge">expanded: {{ tgv.isExpanded }}</span>
+  </div>
+  <p class="muted small" v-if="!inTelegram">
+    Not running inside Telegram. Most actions will no-op but logs will show what would happen.
+  </p>
+
+  <div class="grid">
+    <!-- 1. WebView / Events -->
+    <section class="card">
+      <h3>1) WebView & Events</h3>
+      <div class="row">
+        <button @click="subEvents">Subscribe</button>
+        <button @click="unsubEvents">Unsubscribe</button>
+        <button @click="ready">WebApp.ready()</button>
+        <button @click="expand">expand()</button>
+        <button class="bad" @click="closeApp">close()</button>
+      </div>
+      <div class="log mono">{{ logs.join('\n') }}</div>
+    </section>
+
+    <!-- 2. Initialization -->
+    <section class="card">
+      <h3>2) Initialization & Theme</h3>
+      <div class="row">
+        <button @click="refreshTheme">Refresh Theme</button>
+        <button @click="showInitData">Show initData</button>
+      </div>
+      <div class="mono small">themeParams: {{ tgv.themeParams }}</div>
+      <div class="mono small" v-if="showInit">initDataUnsafe:\n{{ pretty(initDataUnsafe) }}</div>
+    </section>
+
+    <!-- 3. UI Controls -->
+    <section class="card">
+      <h3>3) UI Controls (Main / Secondary / Back / Settings)</h3>
+      <div class="row">
+        <button class="ok" @click="mainBtnShow">MainButton.show()</button>
+        <button @click="mainBtnProgress">MainButton.progress()</button>
+        <button @click="mainBtnHide">MainButton.hide()</button>
+      </div>
+      <div class="row">
+        <button class="ok" @click="secBtnShow('left')">Secondary.show(left)</button>
+        <button @click="secBtnShow('right')">right</button>
+        <button @click="secBtnTop">top</button>
+        <button @click="secBtnBottom">bottom</button>
+        <button @click="secBtnHide">Secondary.hide()</button>
+      </div>
+      <div class="row">
+        <button @click="backShow">BackButton.show()</button>
+        <button @click="backHide">BackButton.hide()</button>
+        <button @click="settingsToggle">SettingsButton.toggle()</button>
+      </div>
+      <div class="row">
+        <button @click="setHeader('bg_color')">Header bg_color</button>
+        <button @click="setHeader('secondary_bg_color')">Header secondary</button>
+        <button @click="setBackground('bg_color')">Background=bg_color</button>
+        <button @click="setBottomBar('bottom_bar_bg_color')">BottomBar default</button>
+      </div>
+      <p class="muted small">Click the Main/Secondary buttons at the bottom bar (Telegram UI) to trigger onClick handlers.</p>
+    </section>
+
+    <!-- 4. Popups -->
+    <section class="card">
+      <h3>4) Popups & Alerts</h3>
+      <div class="row">
+        <button class="ok" @click="showAlert">showAlert</button>
+        <button @click="showConfirm">showConfirm</button>
+        <button @click="showPopup">showPopup (custom)</button>
+      </div>
+      <div class="mono small">lastPopup: {{ lastPopup }}</div>
+    </section>
+
+    <!-- 5. Interaction -->
+    <section class="card">
+      <h3>5) Interaction (Haptics, Clipboard, QR, Links, Invoices)</h3>
+      <div class="row">
+        <select v-model="hapticStyle" style="max-width:180px">
+          <option>light</option><option>medium</option><option>heavy</option><option>rigid</option><option>soft</option>
+        </select>
+        <button @click="hapticImpact">impact()</button>
+        <button @click="hapticSuccess">notify(success)</button>
+      </div>
+      <div class="row">
+        <button @click="readClipboard">readClipboard()</button>
+        <button @click="scanQr">showScanQrPopup()</button>
+        <button @click="openTgLink">openTelegramLink(t.me)</button>
+      </div>
+      <div class="row">
+        <input v-model="invoiceUrl" placeholder="https://t.me/invoice/<slug> or https://t.me/$/<slug>" />
+        <button @click="openInvoice">openInvoice()</button>
+      </div>
+      <div class="mono small">clip: {{ clipText || '—' }} | qr: {{ qrData || '—' }}</div>
+    </section>
+
+    <!-- 6. Storage APIs -->
+    <section class="card">
+      <h3>6) Storage (Cloud / Device / Secure)</h3>
+      <div class="row">
+        <input v-model="kv.key" placeholder="key" style="max-width:120px">
+        <input v-model="kv.val" placeholder="value">
+      </div>
+      <div class="row">
+        <button class="ok" @click="cloudSet">CloudStorage.setItem</button>
+        <button @click="cloudGet">getItem</button>
+        <button class="bad" @click="cloudDel">removeItem</button>
+      </div>
+      <div class="row">
+        <button class="ok" @click="deviceSet">DeviceStorage.setItem</button>
+        <button @click="deviceGet">getItem</button>
+        <button class="bad" @click="deviceDel">removeItem</button>
+        <button class="bad" @click="deviceClear">clear()</button>
+      </div>
+      <div class="row">
+        <button class="ok" @click="secureSet">SecureStorage.setItem</button>
+        <button @click="secureGet">getItem</button>
+        <button @click="secureRestore">restoreItem</button>
+        <button class="bad" @click="secureDel">removeItem</button>
+        <button class="bad" @click="secureClear">clear()</button>
+      </div>
+      <div class="mono small">lastStorageResult: {{ lastStorage }}</div>
+    </section>
+
+    <!-- 7. Advanced Device APIs -->
+    <section class="card">
+      <h3>7) Biometrics & Location</h3>
+      <div class="row">
+        <button class="ok" @click="bioInit">Biometric.init()</button>
+        <button @click="bioRequest">requestAccess()</button>
+        <button @click="bioAuth">authenticate()</button>
+        <button @click="bioSave">updateToken('demo')</button>
+        <button @click="bioOpenSettings">openSettings()</button>
+      </div>
+      <div class="mono small">bio: {{ pretty(bioState) }}</div>
+      <div class="row" style="margin-top:8px">
+        <button class="ok" @click="locInit">Location.init()</button>
+        <button @click="locGet">getLocation()</button>
+      </div>
+      <div class="mono small">location: {{ pretty(location) }}</div>
+    </section>
+
+    <section class="card">
+      <h3>8) Sensors (Accelerometer / Gyroscope / Orientation)</h3>
+      <div class="row">
+        <select v-model.number="refreshRate" style="max-width:140px">
+          <option :value="1000">1000ms</option>
+          <option :value="500">500ms</option>
+          <option :value="100">100ms</option>
+        </select>
+        <button class="ok" @click="accStart">Accelerometer.start</button>
+        <button @click="accStop">stop</button>
+        <button class="ok" @click="gyrStart">Gyroscope.start</button>
+        <button @click="gyrStop">stop</button>
+        <button class="ok" @click="oriStart">DeviceOrientation.start</button>
+        <button @click="oriStop">stop</button>
+      </div>
+      <div class="small">
+        <span class="pill">acc: x={{ acc.x }} y={{ acc.y }} z={{ acc.z }}</span>
+        <span class="pill">gyr: x={{ gyr.x }} y={{ gyr.y }} z={{ gyr.z }}</span>
+        <span class="pill">ori: a={{ ori.alpha }} b={{ ori.beta }} g={{ ori.gamma }} abs={{ ori.absolute }}</span>
+      </div>
+    </section>
+
+    <!-- 9. Sharing & Social -->
+    <section class="card">
+      <h3>9) Share & Profile</h3>
+      <div class="row">
+        <input v-model="share.mediaUrl" placeholder="http(s) media URL for Story" />
+        <input v-model="share.text" placeholder="optional story text" />
+      </div>
+      <div class="row">
+        <button class="ok" @click="shareToStory">shareToStory()</button>
+      </div>
+      <div class="row">
+        <input v-model="share.msgId" placeholder="prepared message id" />
+        <button @click="shareMessage">shareMessage(id)</button>
+      </div>
+      <div class="row">
+        <input v-model="emoji.customId" placeholder="custom_emoji_id" />
+        <input v-model.number="emoji.duration" placeholder="duration (sec)" />
+      </div>
+      <div class="row">
+        <button @click="emojiAccess">requestEmojiStatusAccess()</button>
+        <button class="ok" @click="emojiSet">setEmojiStatus()</button>
+      </div>
+      <div class="mono small">lastShare: {{ lastShare }}</div>
+    </section>
+
+    <!-- 10. Lifecycle / Window / Misc -->
+    <section class="card">
+      <h3>10) Lifecycle, File, Inline, Contact, Write Access</h3>
+      <div class="row">
+        <button @click="requestFS">requestFullscreen</button>
+        <button @click="exitFS">exitFullscreen</button>
+        <button @click="lockOrientation">lockOrientation</button>
+        <button @click="unlockOrientation">unlockOrientation</button>
+      </div>
+      <div class="row">
+        <button @click="addToHome">addToHomeScreen()</button>
+        <button @click="checkHome">checkHomeScreenStatus()</button>
+      </div>
+      <div class="row">
+        <input v-model="dl.url" placeholder="https://example.com/file.pdf (https only)"/>
+        <input v-model="dl.name" placeholder="filename.pdf" style="max-width:180px"/>
+        <button class="ok" @click="downloadFile">downloadFile()</button>
+      </div>
+      <div class="row">
+        <input v-model="inline.query" placeholder="switchInlineQuery text"/>
+        <button @click="switchInline">switchInlineQuery()</button>
+      </div>
+      <div class="row">
+        <button @click="requestWrite">requestWriteAccess()</button>
+        <button @click="requestContact">requestContact()</button>
+        <button @click="sendData">sendData('{foo:1}')</button>
+      </div>
+      <div class="mono small">misc: {{ miscNote }}</div>
+    </section>
+  </div>
+</div>
+
+<script>
+new Vue({
+  el: '#app',
+  data(){
+    const tgv = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : {};
+    return {
+      inTelegram: !!(window.Telegram && window.Telegram.WebApp),
+      tgv,
+      logs: [],
+      showInit: false,
+      initDataUnsafe: tgv.initDataUnsafe || {},
+      lastPopup: '-',
+      hapticStyle: 'light',
+      clipText: '',
+      qrData: '',
+      invoiceUrl: '',
+      kv: { key: 'demo', val: 'hello' },
+      lastStorage: '-',
+      bioState: {},
+      location: null,
+      refreshRate: 1000,
+      acc: {x: null, y: null, z: null},
+      gyr: {x: null, y: null, z: null},
+      ori: {alpha: null, beta: null, gamma: null, absolute: false},
+      share: { mediaUrl: '', text: '', msgId: '' },
+      lastShare: '-',
+      emoji: { customId: '', duration: 3600 },
+      dl: { url: '', name: 'file.bin' },
+      inline: { query: 'Hello from Mini App' },
+      miscNote: '-'
+    };
+  },
+  mounted(){
+    if (!this.inTelegram){
+      this.log('⚠️ Not inside Telegram – using no-op fallbacks.');
+      return;
+    }
+
+    // basic ready + default buttons
+    this.ready();
+
+    // MainButton demo handlers
+    this.tgv.MainButton.onClick(() => {
+      this.log('MainButton clicked');
+      this.tgv.HapticFeedback.notificationOccurred('success');
+      this.tgv.MainButton.showProgress(false);
+      setTimeout(() => this.tgv.MainButton.hideProgress(), 1000);
+    });
+
+    this.tgv.SecondaryButton.onClick(() => {
+      this.log('SecondaryButton clicked');
+    });
+
+    this.tgv.BackButton.onClick(() => {
+      this.log('BackButton clicked');
+    });
+
+    // Sensor events
+    this.tgv.onEvent('accelerometerChanged', () => {
+      this.acc = { x: this.tgv.Accelerometer.x, y: this.tgv.Accelerometer.y, z: this.tgv.Accelerometer.z };
+    });
+    this.tgv.onEvent('gyroscopeChanged', () => {
+      this.gyr = { x: this.tgv.Gyroscope.x, y: this.tgv.Gyroscope.y, z: this.tgv.Gyroscope.z };
+    });
+    this.tgv.onEvent('deviceOrientationChanged', () => {
+      this.ori = { alpha: this.tgv.DeviceOrientation.alpha, beta: this.tgv.DeviceOrientation.beta, gamma: this.tgv.DeviceOrientation.gamma, absolute: this.tgv.DeviceOrientation.absolute };
+    });
+  },
+  methods:{
+    pretty(o){ try{return JSON.stringify(o,null,2)}catch(e){return String(o)} },
+    log(m){ this.logs.unshift(new Date().toLocaleTimeString()+" – "+m); if(this.logs.length>100) this.logs.pop(); },
+
+    // 1) WebView & Events
+    subEvents(){ if(!this.inTelegram) return this.log('subscribe (noop)');
+      this.tgv.onEvent('themeChanged', ()=> this.log('themeChanged'));
+      this.tgv.onEvent('viewportChanged', (e)=> this.log('viewportChanged: '+this.tgv.viewportHeight+'px'));
+      this.tgv.onEvent('popupClosed', (e)=> this.log('popupClosed: '+this.pretty(e)));
+      this.tgv.onEvent('scanQrPopupClosed', ()=> this.log('scanQrPopupClosed'));
+      this.tgv.onEvent('qrTextReceived', (e)=> this.log('qrTextReceived: '+this.pretty(e)));
+      this.log('Subscribed to events.');
+    },
+    unsubEvents(){ if(!this.inTelegram) return this.log('unsubscribe (noop)');
+      // Vue demo: page reload is easiest way; SDK lacks off-all helper
+      this.log('Reload to clear listeners.');
+    },
+    ready(){ if(!this.inTelegram) return this.log('ready() (noop)'); this.tgv.ready(); this.log('WebApp.ready()'); },
+    expand(){ if(!this.inTelegram) return this.log('expand() (noop)'); this.tgv.expand(); this.log('expand() sent'); },
+    closeApp(){ if(!this.inTelegram) return this.log('close() (noop)'); this.tgv.close({return_back:true}); },
+
+    // 2) Init/Theme
+    refreshTheme(){ if(!this.inTelegram) return; this.tgv.setBackgroundColor('bg_color'); this.tgv.setHeaderColor('bg_color'); this.log('Theme colors re-applied'); },
+    showInitData(){ this.showInit = !this.showInit; },
+
+    // 3) UI Controls
+    mainBtnShow(){ if(!this.inTelegram) return this.log('MainButton.show (noop)');
+      this.tgv.MainButton.setParams({ text:'Continue', is_visible:true, has_shine_effect:true });
+      this.log('MainButton shown');
+    },
+    mainBtnProgress(){ if(!this.inTelegram) return; this.tgv.MainButton.showProgress(false); this.log('MainButton progress on'); },
+    mainBtnHide(){ if(!this.inTelegram) return; this.tgv.MainButton.hide(); this.log('MainButton hidden'); },
+    secBtnShow(pos){ if(!this.inTelegram) return; this.tgv.SecondaryButton.setParams({ text:'Cancel', is_visible:true, position: pos||'left' }); this.log('SecondaryButton shown @'+(pos||'left')); },
+    secBtnTop(){ if(!this.inTelegram) return; this.tgv.SecondaryButton.setParams({ position:'top', is_visible:true, text:'Top' }); },
+    secBtnBottom(){ if(!this.inTelegram) return; this.tgv.SecondaryButton.setParams({ position:'bottom', is_visible:true, text:'Bottom' }); },
+    secBtnHide(){ if(!this.inTelegram) return; this.tgv.SecondaryButton.hide(); },
+    backShow(){ if(!this.inTelegram) return; this.tgv.BackButton.show(); },
+    backHide(){ if(!this.inTelegram) return; this.tgv.BackButton.hide(); },
+    settingsToggle(){ if(!this.inTelegram) return; this.tgv.SettingsButton.isVisible ? this.tgv.SettingsButton.hide() : this.tgv.SettingsButton.show(); },
+    setHeader(k){ if(!this.inTelegram) return; try{ this.tgv.setHeaderColor(k); this.log('headerColor='+k); }catch(e){ this.log('headerColor err: '+e.message) } },
+    setBackground(k){ if(!this.inTelegram) return; try{ this.tgv.setBackgroundColor(k); this.log('backgroundColor='+k); }catch(e){ this.log('bg err: '+e.message) } },
+    setBottomBar(k){ if(!this.inTelegram) return; try{ this.tgv.setBottomBarColor(k); this.log('bottomBarColor='+k); }catch(e){ this.log('bar err: '+e.message) } },
+
+    // 4) Popups
+    showAlert(){ if(!this.inTelegram) return this.log('showAlert (noop)');
+      this.tgv.showAlert('Hello from Mini App!', ()=>{this.lastPopup='alert closed'; this.log('alert closed')});
+    },
+    showConfirm(){ if(!this.inTelegram) return this.log('showConfirm (noop)');
+      this.tgv.showConfirm('Proceed with action?', (ok)=>{ this.lastPopup='confirm: '+ok; this.log('confirm result='+ok); });
+    },
+    showPopup(){ if(!this.inTelegram) return this.log('showPopup (noop)');
+      this.tgv.showPopup({title:'Demo', message:'Choose something', buttons:[{id:'a', type:'default', text:'A'},{id:'b', type:'destructive', text:'B'},{type:'cancel'}]}, (id)=>{ this.lastPopup='popup id='+id; this.log('popup id='+id); });
+    },
+
+    // 5) Interaction
+    hapticImpact(){ if(!this.inTelegram) return; this.tgv.HapticFeedback.impactOccurred(this.hapticStyle); },
+    hapticSuccess(){ if(!this.inTelegram) return; this.tgv.HapticFeedback.notificationOccurred('success'); },
+    readClipboard(){ if(!this.inTelegram) return this.log('clipboard (noop)');
+      try{ this.tgv.readTextFromClipboard((t)=>{ this.clipText = t||''; this.log('clipboard: '+(t||'empty')); }); }catch(e){ this.log('clipboard err: '+e.message) }
+    },
+    scanQr(){ if(!this.inTelegram) return this.log('qr (noop)');
+      try{
+        this.tgv.showScanQrPopup({ text:'Scan a code' }, (data)=>{ if(data){ this.qrData=data; this.tgv.closeScanQrPopup(); return true } return false });
+      }catch(e){ this.log('qr err: '+e.message) }
+    },
+    openTgLink(){ if(!this.inTelegram) return this.log('openTelegramLink (noop)');
+      try{ this.tgv.openTelegramLink('https://t.me/telegrampassport'); }catch(e){ this.log('openTG err: '+e.message) }
+    },
+    openInvoice(){ if(!this.inTelegram) return this.log('invoice (noop)');
+      try{ this.tgv.openInvoice(this.invoiceUrl, (status)=> this.log('invoice status='+status)); }catch(e){ this.log('invoice err: '+e.message) }
+    },
+
+    // 6) Storage
+    cloudSet(){ if(!this.inTelegram) return this.log('cloud (noop)');
+      try{ this.tgv.CloudStorage.setItem(this.kv.key, this.kv.val, (err,res)=>{ this.lastStorage = err||res; this.log('Cloud set: '+(err||res)); }); }catch(e){ this.log('Cloud err: '+e.message) }
+    },
+    cloudGet(){ if(!this.inTelegram) return; try{ this.tgv.CloudStorage.getItem(this.kv.key, (err,res)=>{ this.lastStorage = err||res; this.log('Cloud get: '+(err||res)); }); }catch(e){ this.log('Cloud err: '+e.message) }
+    },
+    cloudDel(){ if(!this.inTelegram) return; try{ this.tgv.CloudStorage.removeItem(this.kv.key, (err,res)=>{ this.lastStorage = err||res; this.log('Cloud remove: '+(err||res)); }); }catch(e){ this.log('Cloud err: '+e.message) }
+    },
+    deviceSet(){ if(!this.inTelegram) return; try{ this.tgv.DeviceStorage.setItem(this.kv.key, this.kv.val, (err,res)=>{ this.lastStorage=err||res; this.log('Device set: '+(err||res)); }); }catch(e){ this.log('Device err: '+e.message) }
+    },
+    deviceGet(){ if(!this.inTelegram) return; try{ this.tgv.DeviceStorage.getItem(this.kv.key, (err,res)=>{ this.lastStorage=err||res; this.log('Device get: '+(err||res)); }); }catch(e){ this.log('Device err: '+e.message) }
+    },
+    deviceDel(){ if(!this.inTelegram) return; try{ this.tgv.DeviceStorage.removeItem(this.kv.key, (err,res)=>{ this.lastStorage=err||res; this.log('Device remove: '+(err||res)); }); }catch(e){ this.log('Device err: '+e.message) }
+    },
+    deviceClear(){ if(!this.inTelegram) return; try{ this.tgv.DeviceStorage.clear((err,res)=>{ this.lastStorage=err||res; this.log('Device clear: '+(err||res)); }); }catch(e){ this.log('Device err: '+e.message) }
+    },
+    secureSet(){ if(!this.inTelegram) return; try{ this.tgv.SecureStorage.setItem(this.kv.key, this.kv.val, (e,r,c)=>{ this.lastStorage=e||r; this.log('Secure set: '+(e||r)); }); }catch(e){ this.log('Secure err: '+e.message) }
+    },
+    secureGet(){ if(!this.inTelegram) return; try{ this.tgv.SecureStorage.getItem(this.kv.key, (e,r,c)=>{ this.lastStorage=e||r; this.log('Secure get: '+(e||r)); }); }catch(e){ this.log('Secure err: '+e.message) }
+    },
+    secureRestore(){ if(!this.inTelegram) return; try{ this.tgv.SecureStorage.restoreItem(this.kv.key, (e,r)=>{ this.lastStorage=e||r; this.log('Secure restore: '+(e||r)); }); }catch(e){ this.log('Secure err: '+e.message) }
+    },
+    secureDel(){ if(!this.inTelegram) return; try{ this.tgv.SecureStorage.removeItem(this.kv.key, (e,r)=>{ this.lastStorage=e||r; this.log('Secure remove: '+(e||r)); }); }catch(e){ this.log('Secure err: '+e.message) }
+    },
+    secureClear(){ if(!this.inTelegram) return; try{ this.tgv.SecureStorage.clear((e,r)=>{ this.lastStorage=e||r; this.log('Secure clear: '+(e||r)); }); }catch(e){ this.log('Secure err: '+e.message) }
+    },
+
+    // 7) Biometrics & Location
+    bioInit(){ if(!this.inTelegram) return; try{ this.tgv.BiometricManager.init(()=>{ this.updateBioState(); this.log('Biometric inited'); }); }catch(e){ this.log('Bio err: '+e.message) }
+    },
+    bioRequest(){ if(!this.inTelegram) return; try{ this.tgv.BiometricManager.requestAccess({reason:'Demo access'}, (allowed)=>{ this.updateBioState(); this.log('Bio access: '+allowed); }); }catch(e){ this.log('Bio err: '+e.message) }
+    },
+    bioAuth(){ if(!this.inTelegram) return; try{ this.tgv.BiometricManager.authenticate({reason:'Demo auth'}, (ok, token)=>{ this.updateBioState(); this.log('Bio auth: '+ok+' token='+(token||'')); }); }catch(e){ this.log('Bio err: '+e.message) }
+    },
+    bioSave(){ if(!this.inTelegram) return; try{ this.tgv.BiometricManager.updateBiometricToken('demo-token', (applied)=>{ this.updateBioState(); this.log('Bio token updated: '+applied); }); }catch(e){ this.log('Bio err: '+e.message) }
+    },
+    bioOpenSettings(){ if(!this.inTelegram) return; try{ this.tgv.BiometricManager.openSettings(); }catch(e){ this.log('Bio err: '+e.message) }
+    },
+    updateBioState(){
+      const b = this.tgv.BiometricManager;
+      this.bioState = {
+        isInited: b.isInited, available: b.isBiometricAvailable, type: b.biometricType,
+        accessRequested: b.isAccessRequested, accessGranted: b.isAccessGranted,
+        tokenSaved: b.isBiometricTokenSaved, deviceId: b.deviceId
+      };
+    },
+    locInit(){ if(!this.inTelegram) return; try{ this.tgv.LocationManager.init(()=> this.log('Location inited')); }catch(e){ this.log('Loc err: '+e.message) }
+    },
+    locGet(){ if(!this.inTelegram) return; try{ this.tgv.LocationManager.getLocation((loc)=>{ this.location = loc; this.log('Location: '+this.pretty(loc)); }); }catch(e){ this.log('Loc err: '+e.message) }
+    },
+
+    // 8) Sensors
+    accStart(){ if(!this.inTelegram) return; try{ this.tgv.Accelerometer.start({refresh_rate:this.refreshRate}, ok=> this.log('acc start: '+ok)); }catch(e){ this.log('acc err: '+e.message) } },
+    accStop(){ if(!this.inTelegram) return; try{ this.tgv.Accelerometer.stop(ok=> this.log('acc stop: '+ok)); }catch(e){ this.log('acc err: '+e.message) } },
+    gyrStart(){ if(!this.inTelegram) return; try{ this.tgv.Gyroscope.start({refresh_rate:this.refreshRate}, ok=> this.log('gyr start: '+ok)); }catch(e){ this.log('gyr err: '+e.message) } },
+    gyrStop(){ if(!this.inTelegram) return; try{ this.tgv.Gyroscope.stop(ok=> this.log('gyr stop: '+ok)); }catch(e){ this.log('gyr err: '+e.message) } },
+    oriStart(){ if(!this.inTelegram) return; try{ this.tgv.DeviceOrientation.start({refresh_rate:this.refreshRate, need_absolute:true}, ok=> this.log('ori start: '+ok)); }catch(e){ this.log('ori err: '+e.message) } },
+    oriStop(){ if(!this.inTelegram) return; try{ this.tgv.DeviceOrientation.stop(ok=> this.log('ori stop: '+ok)); }catch(e){ this.log('ori err: '+e.message) } },
+
+    // 9) Share & Profile
+    shareToStory(){ if(!this.inTelegram) return; try{ this.tgv.shareToStory(this.share.mediaUrl, { text: this.share.text }); this.lastShare='story sent?'; }catch(e){ this.lastShare='err: '+e.message; this.log(this.lastShare) } },
+    shareMessage(){ if(!this.inTelegram) return; try{ this.tgv.shareMessage(this.share.msgId, ok=>{ this.lastShare='shareMessage sent='+ok; this.log(this.lastShare); }); }catch(e){ this.lastShare='err: '+e.message; this.log(this.lastShare) } },
+    emojiAccess(){ if(!this.inTelegram) return; try{ this.tgv.requestEmojiStatusAccess((allowed)=>{ this.lastShare='emoji access '+allowed; this.log(this.lastShare) }); }catch(e){ this.lastShare='err: '+e.message; this.log(this.lastShare) } },
+    emojiSet(){ if(!this.inTelegram) return; try{ this.tgv.setEmojiStatus(this.emoji.customId, { duration: this.emoji.duration }, ok=>{ this.lastShare='emoji set '+ok; this.log(this.lastShare) }); }catch(e){ this.lastShare='err: '+e.message; this.log(this.lastShare) } },
+
+    // 10) Lifecycle / File / Inline / Permissions
+    requestFS(){ if(!this.inTelegram) return; try{ this.tgv.requestFullscreen(); }catch(e){ this.log('fs err: '+e.message) } },
+    exitFS(){ if(!this.inTelegram) return; try{ this.tgv.exitFullscreen(); }catch(e){ this.log('fs err: '+e.message) } },
+    lockOrientation(){ if(!this.inTelegram) return; try{ this.tgv.lockOrientation(); }catch(e){ this.log('ori lock err: '+e.message) } },
+    unlockOrientation(){ if(!this.inTelegram) return; try{ this.tgv.unlockOrientation(); }catch(e){ this.log('ori unlock err: '+e.message) } },
+    addToHome(){ if(!this.inTelegram) return; try{ this.tgv.addToHomeScreen(); }catch(e){ this.log('home err: '+e.message) } },
+    checkHome(){ if(!this.inTelegram) return; try{ this.tgv.checkHomeScreenStatus((st)=> this.miscNote='home status: '+st); }catch(e){ this.log('home err: '+e.message) } },
+    downloadFile(){ if(!this.inTelegram) return; try{ this.tgv.downloadFile({ url:this.dl.url, file_name:this.dl.name }, (down)=> this.miscNote='download: '+down); }catch(e){ this.miscNote='download err: '+e.message; this.log(this.miscNote) } },
+    switchInline(){ if(!this.inTelegram) return; try{ this.tgv.switchInlineQuery(this.inline.query, ['users','groups','channels']); }catch(e){ this.log('inline err: '+e.message) } },
+    requestWrite(){ if(!this.inTelegram) return; try{ this.tgv.requestWriteAccess((allowed)=> this.miscNote='write access: '+allowed); }catch(e){ this.miscNote='write err: '+e.message } },
+    requestContact(){ if(!this.inTelegram) return; try{ this.tgv.requestContact((sent, data)=>{ this.miscNote='contact sent='+sent; this.log('contact: '+this.pretty(data)); }); }catch(e){ this.miscNote='contact err: '+e.message } },
+    sendData(){ if(!this.inTelegram) return; try{ this.tgv.sendData('{"demo":1}'); this.miscNote='sent payload to bot'; }catch(e){ this.miscNote='send err: '+e.message }
+    }
+  }
+});
+</script>
+</body>
+</html>
